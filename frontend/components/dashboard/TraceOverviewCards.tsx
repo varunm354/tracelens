@@ -57,7 +57,7 @@ export function TraceOverviewCards({ aggregate, loading, enriching }: TraceOverv
       />
 
       <MetricCard
-        label="Avg eval score"
+        label="Avg manual score"
         icon={Gauge}
         accent="kind-evaluation"
         countTo={avgScorePct ?? undefined}
@@ -65,7 +65,7 @@ export function TraceOverviewCards({ aggregate, loading, enriching }: TraceOverv
         suffix="%"
         valueColor={aggregate?.avgScore != null ? scoreColor(aggregate.avgScore) : undefined}
         loading={pending}
-        sublabel={aggregate?.avgScore != null ? enrichedLabel : 'no evaluations'}
+        sublabel={aggregate?.avgScore != null ? enrichedLabel : 'no manual evaluations'}
       />
 
       <MetricCard

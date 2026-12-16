@@ -117,7 +117,7 @@ export function TraceDetail({ traceId }: { traceId: string }) {
           loading={spansQ.isPending}
         />
         <MetricCard
-          label="Evaluations"
+          label="Manual evals"
           icon={ClipboardCheck}
           accent="kind-evaluation"
           countTo={evalsQ.data?.total ?? 0}
@@ -125,7 +125,7 @@ export function TraceDetail({ traceId }: { traceId: string }) {
           loading={evalsQ.isPending}
         />
         <MetricCard
-          label="Avg score"
+          label="Manual avg score"
           icon={Gauge}
           accent="brand"
           countTo={avgScorePct ?? undefined}
@@ -178,7 +178,7 @@ export function TraceDetail({ traceId }: { traceId: string }) {
           {evalsQ.isError ? (
             <ErrorSection message={(evalsQ.error as Error).message} />
           ) : evalsQ.isPending ? (
-            <Panel title="Evaluations">
+            <Panel title="Manual evaluations">
               <Skeleton className="h-32 w-full" />
             </Panel>
           ) : (

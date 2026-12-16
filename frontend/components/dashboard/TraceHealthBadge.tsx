@@ -26,7 +26,7 @@ export function TraceHealthBadge({
 
   return (
     <span
-      title={meta.description}
+      title={`${meta.description} Health uses manual evaluation scores and span timing, not automatic RAG scores.`}
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full font-medium',
         size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',

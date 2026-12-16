@@ -43,7 +43,7 @@ export function RawDataPanel({ trace, spans, evaluations }: RawDataPanelProps) {
         <Code2 className="h-4 w-4 text-muted-foreground" />
         Raw data
         <span className="ml-auto font-mono text-[11px] font-normal text-muted-foreground">
-          {spans.length} spans · {evaluations.length} evals
+          {spans.length} spans · {evaluations.length} manual evals
         </span>
       </summary>
       <div className="border-t border-border">

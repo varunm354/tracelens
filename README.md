@@ -126,10 +126,11 @@ with trace("rag.answer_question", client=client, metadata={"user_id": "u_1"}) as
 
     # 3a. Retrieval span
     t0 = datetime.now(timezone.utc)
+    # SIMULATED retrieval: hard-coded chunks, no vector store is queried.
     chunks = [
         "RAG stands for Retrieval-Augmented Generation.",
         "It fetches relevant documents before generating a response.",
-    ]  # ← your vector search goes here
+    ]  # ← replace with your real vector search
     client.create_span(
         trace_id=t.trace_id,
         name="retrieve_chunks",
@@ -141,8 +142,9 @@ with trace("rag.answer_question", client=client, metadata={"user_id": "u_1"}) as
 
     # 3b. LLM span
     t1 = datetime.now(timezone.utc)
+    # SIMULATED generation: a hard-coded answer string, no model is called.
     answer = "RAG combines a retriever with a language model to ground answers in source documents."
-    # ← your LLM call goes here
+    # ← replace with your real LLM call
     t2 = datetime.now(timezone.utc)
     client.create_span(
         trace_id=t.trace_id,

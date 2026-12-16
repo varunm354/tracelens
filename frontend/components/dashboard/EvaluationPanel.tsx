@@ -65,7 +65,7 @@ export function EvaluationPanel({ evaluations }: { evaluations: Evaluation[] }) 
 
   return (
     <Panel
-      title="Trace Evaluations"
+      title="Manual evaluations"
       count={evaluations.length}
       actions={
         overall != null && level ? (
@@ -80,7 +80,7 @@ export function EvaluationPanel({ evaluations }: { evaluations: Evaluation[] }) 
     >
       {evaluations.length === 0 ? (
         <p className="py-4 text-center text-xs text-muted-foreground">
-          No evaluations recorded for this trace.
+          No manual evaluations recorded.
         </p>
       ) : (
         <div className="space-y-3">

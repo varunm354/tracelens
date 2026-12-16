@@ -257,7 +257,11 @@ export function TraceTable({
               <Th className="w-28">Created</Th>
               <Th className="w-24">Duration</Th>
               <Th className="w-16">Spans</Th>
-              <Th className="w-20">Score</Th>
+              <Th className="w-28">
+                <span title="Average of manual evaluations only; automatic RAG scores are not included.">
+                  Manual score
+                </span>
+              </Th>
               <Th className="w-24">Metadata</Th>
               <Th className="w-28">Trace ID</Th>
             </tr>
