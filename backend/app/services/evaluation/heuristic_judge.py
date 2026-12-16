@@ -58,9 +58,30 @@ _AQ_LENGTH_SATURATION = 15
 # ------------------------------------------------------------------
 
 
+_HYPHENS = "\u2010\u2011\\-"  # placed inside regex character classes
+_APOSTROPHES_RE = re.compile(r"['\u2019]")
+_INTRAWORD_HYPHEN_RE = re.compile(rf"(?<=[a-z])[{_HYPHENS}]+(?=[a-z])")
+# Narrow RAG-domain alias: the spelled-out form collapses to the acronym.
+_RAG_ALIAS_RE = re.compile(rf"\bretrieval[\s{_HYPHENS}]+augmented[\s{_HYPHENS}]+generation\b")
+
+
+def _normalize(text: str) -> str:
+    """Lowercase and normalise punctuation, hyphenation and the RAG alias.
+
+    - "retrieval-augmented generation" (any hyphen/space mix) -> "rag"
+    - apostrophes are dropped ("model's" -> "models")
+    - intra-word hyphens are removed so "multi-hop" == "multihop"
+    - other punctuation acts as a separator
+    """
+    text = text.lower()
+    text = _RAG_ALIAS_RE.sub("rag", text)
+    text = _APOSTROPHES_RE.sub("", text)
+    return _INTRAWORD_HYPHEN_RE.sub("", text)
+
+
 def _tokens(text: str) -> set[str]:
-    """Return lowercase alphabetic word tokens with stop-words removed."""
-    words = re.findall(r"\b[a-z]+\b", text.lower())
+    """Return normalised lowercase alphabetic tokens with stop-words removed."""
+    words = re.findall(r"\b[a-z]+\b", _normalize(text))
     return {w for w in words if w not in _STOPWORDS}
 
 

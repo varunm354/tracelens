@@ -175,7 +175,7 @@ TraceLens ships two evaluation judges, selectable per-request or via environment
 
 | Judge | How it works | Cost | Requires |
 |---|---|---|---|
-| `heuristic` *(default)* | Word-overlap scoring — deterministic, instant, free | None | Nothing |
+| `heuristic` *(default)* | Word-overlap scoring (hyphen/punctuation-normalised, "RAG" ≡ "retrieval-augmented generation") — deterministic, instant, free | None | Nothing |
 | `llm` | OpenAI chat completion with structured JSON output | ~$0.001 per evaluation | `OPENAI_API_KEY` |
 
 The LLM judge is wrapped in a `FallbackRAGJudge` — if the OpenAI call fails for any reason (timeout, quota, invalid JSON), it transparently falls back to the heuristic judge and annotates the result with `fallback_used: true`.

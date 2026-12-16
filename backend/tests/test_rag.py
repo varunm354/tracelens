@@ -39,7 +39,6 @@ import pytest
 
 from app.services.evaluation.heuristic_judge import HeuristicRAGJudge
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -452,6 +451,78 @@ def test_judge_string_reason_non_empty():
     results = _JUDGE.evaluate(question=_Q, contexts=_CTXS, answer=_A)
     for r in results:
         assert isinstance(r.reason, str) and r.reason.strip()
+
+
+def _scores(question, contexts, answer):
+    return {r.metric: r.score for r in _JUDGE.evaluate(question, contexts, answer)}
+
+
+def test_judge_rag_alias_equivalent_to_spelled_out():
+    ctx = [{"text": "RAG grounds model output in retrieved documents."}]
+    acronym = _scores("What is RAG?", ctx, "RAG grounds output in retrieved documents.")
+    for spelled in (
+        "retrieval-augmented generation",
+        "Retrieval Augmented Generation",
+        "retrieval-augmented-generation",
+    ):
+        s = _scores(
+            f"What is {spelled}?",
+            ctx,
+            f"{spelled} grounds output in retrieved documents.",
+        )
+        assert s == acronym
+    assert acronym["context_relevance"] == 1.0
+    assert acronym["faithfulness"] == 1.0
+
+
+def test_judge_rag_alias_across_question_and_context():
+    ctx = [{"text": "Retrieval-augmented generation combines search with an LLM."}]
+    s = _scores("What is RAG?", ctx, "RAG combines search with an LLM.")
+    assert s["context_relevance"] == 1.0
+    assert s["faithfulness"] == 1.0
+
+
+def test_judge_hyphenation_is_consistent():
+    hyphenated = _scores(
+        "What is multi-hop reasoning?",
+        [{"text": "Multihop reasoning chains evidence."}],
+        "Multi-hop reasoning chains evidence.",
+    )
+    plain = _scores(
+        "What is multihop reasoning?",
+        [{"text": "Multi-hop reasoning chains evidence."}],
+        "Multihop reasoning chains evidence.",
+    )
+    assert hyphenated == plain
+    assert hyphenated["context_relevance"] == 1.0
+    assert hyphenated["faithfulness"] == 1.0
+
+
+def test_judge_punctuation_ignored():
+    a = _scores("What is a model's cache?", [{"text": "A models cache."}], "Models cache!")
+    b = _scores("What is a models cache", [{"text": "A model's cache"}], "Model's cache")
+    assert a == b
+
+
+def test_judge_no_context_with_aliases_still_zero():
+    s = _scores("What is RAG?", [], "Retrieval-augmented generation retrieves documents.")
+    assert s["context_relevance"] == 0.0
+    assert s["faithfulness"] == 0.0
+    assert all(0.0 <= v <= 1.0 for v in s.values())
+
+
+def test_judge_repeated_scoring_with_normalization_deterministic():
+    args = (
+        "What is retrieval-augmented generation?",
+        [{"text": "RAG is multi-step."}],
+        "RAG is a multistep technique.",
+    )
+    first = _JUDGE.evaluate(*args)
+    for _ in range(5):
+        again = _JUDGE.evaluate(*args)
+        assert [(r.metric, r.score, r.reason) for r in again] == [
+            (r.metric, r.score, r.reason) for r in first
+        ]
 
 
 # ---------------------------------------------------------------------------
