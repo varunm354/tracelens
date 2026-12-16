@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.db import create_tables
+from app.middleware.demo_read_only import DemoReadOnlyMiddleware
 from app.routes import evaluations, health, rag, spans, traces
 
 settings = get_settings()
@@ -25,6 +26,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Demo gate is registered first so CORSMiddleware wraps it (last added = outermost).
+# CORS must see demo 403 responses to attach Access-Control-Allow-Origin.
+app.add_middleware(DemoReadOnlyMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

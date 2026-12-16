@@ -249,6 +249,20 @@ Every evaluated RAG observation yields four results, in this order:
 
 Scores are in the range 0.0–1.0 (rounded to 2 decimals) and each comes with a human-readable `reason`. Stop-words are ignored by the heuristic judge. If no contexts are provided, `context_relevance` and `faithfulness` are 0.0.
 
+### Public demo (read-only)
+
+For a hosted demo where visitors should browse but not ingest data, set:
+
+```bash
+TRACELENS_DEMO_READ_ONLY=true
+```
+
+With this flag, the backend returns **403** with `Public demo is read-only` on all `POST`, `PUT`, `PATCH`, and `DELETE` requests. `GET`, `HEAD`, and `OPTIONS` continue to work. Hiding buttons in the dashboard is not enough — enforcement is on the API.
+
+On public deployments you should also **omit `OPENAI_API_KEY`** (leave it empty) so no paid LLM evaluations can run, even if someone crafts a request. The heuristic judge remains available for read paths that display stored results.
+
+Local development leaves `TRACELENS_DEMO_READ_ONLY=false` (default) so SDK ingestion works normally.
+
 ### Limitations
 
 - **Heuristic scoring is not semantic ground truth.** It measures word overlap, so a correct paraphrase can score low and a fluent answer that reuses context vocabulary can score high. Use it as a cheap, repeatable signal, not as proof of correctness.

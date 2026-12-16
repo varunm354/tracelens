@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # Seconds before the OpenAI HTTP call is considered timed out.
     tracelens_llm_judge_timeout_seconds: int = 20
 
+    # When true, POST/PUT/PATCH/DELETE return 403 (public demo / read-only deployment).
+    tracelens_demo_read_only: bool = False
+
     @computed_field
     @property
     def cors_origins(self) -> list[str]:
