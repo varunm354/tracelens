@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tracelens}
       POSTGRES_DB: ${POSTGRES_DB:-tracelens}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -22,6 +22,12 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     env_file: .env
+    environment:
+      # Inside the Compose network the backend always reaches Postgres at db:5432,
+      # regardless of POSTGRES_HOST_PORT (host mapping) or .env's POSTGRES_HOST/PORT
+      # (which are for running the backend outside Docker).
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:

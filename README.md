@@ -96,6 +96,37 @@ docker compose up --build
 | API | http://localhost:8000 |
 | Swagger UI | http://localhost:8000/docs |
 
+### Ports already in use?
+
+The ports in `.env` are **host ports** — where Docker publishes each service on your machine. Inside the Compose network the containers always use their fixed ports (Postgres `5432`, API `8000`, dashboard `3000`), and the Docker backend always connects to `db:5432`. So you can move the host side freely without breaking container-to-container traffic.
+
+| Service | `.env` variable | Default | Example alternate |
+|---|---|---|---|
+| Dashboard | `FRONTEND_PORT` | 3000 | 3100 |
+| API | `BACKEND_PORT` | 8000 | 8100 |
+| Postgres | `POSTGRES_HOST_PORT` | 5432 | 5532 |
+
+`POSTGRES_HOST` / `POSTGRES_PORT` in `.env` only apply when you run the backend *outside* Docker; the Docker backend ignores them.
+
+Because the dashboard runs in your browser, two more values must follow the new host ports. Edit them in `.env`:
+
+```bash
+FRONTEND_PORT=3100
+BACKEND_PORT=8100
+POSTGRES_HOST_PORT=5532
+NEXT_PUBLIC_API_URL=http://localhost:8100                       # browser → API (host port)
+CORS_ORIGINS=http://localhost:3100,http://127.0.0.1:3100        # allow the dashboard's origin
+```
+
+Then `docker compose up --build` as usual. To run a second, isolated copy alongside an existing stack, add a project name and the stack gets its own database volume: `docker compose -p tracelens-alt up --build`.
+
+Point the SDK quickstart at the alternate API with `TRACELENS_BASE_URL` (default `http://localhost:8000`):
+
+```bash
+cd sdk && pip install -e .
+TRACELENS_BASE_URL=http://localhost:8100 python ../examples/rag_quickstart/trace_example.py
+```
+
 ---
 
 ## SDK usage

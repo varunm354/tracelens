@@ -15,10 +15,14 @@ Run:
     cd sdk
     pip install -e .
     python ../examples/rag_quickstart/trace_example.py
+
+    # API on a different host port (e.g. BACKEND_PORT=8100):
+    TRACELENS_BASE_URL=http://localhost:8100 python ../examples/rag_quickstart/trace_example.py
 """
 
 from __future__ import annotations
 
+import os
 from datetime import datetime, timezone
 
 from tracelens import TraceLensClient
@@ -43,7 +47,8 @@ def simulate_llm(question: str, chunks: list[str]) -> str:
 
 
 def main() -> None:
-    client = TraceLensClient(base_url="http://localhost:8000")
+    base_url = os.environ.get("TRACELENS_BASE_URL", "http://localhost:8000")
+    client = TraceLensClient(base_url=base_url)
 
     question = "What is RAG?"
 
