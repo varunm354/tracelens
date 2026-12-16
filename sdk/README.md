@@ -34,6 +34,48 @@ with trace("rag.answer_question", client=client, metadata={"user_id": "u_1"}) as
     )
 ```
 
+## RAG observations
+
+Record a question, answer, and retrieved contexts on a trace. Contexts can be plain
+strings or dicts (strings are normalized to `{"text": ...}` by the backend). Set
+`auto_evaluate=True` to have the backend judge the observation synchronously.
+
+```python
+from tracelens import TraceLensClient, TraceLensError
+
+client = TraceLensClient(base_url="http://localhost:8000")
+trace = client.create_trace(name="rag.answer_question")
+
+try:
+    obs = client.create_rag_observation(
+        trace_id=trace.trace_id,
+        question="What is the capital of France?",
+        answer="The capital of France is Paris.",
+        contexts=[
+            {"text": "Paris is the capital city of France.", "score": 0.97},
+            {"text": "France is a country in Western Europe."},
+        ],
+        model="gpt-4o",
+        latency_ms=342,
+        usage={"prompt_tokens": 120, "completion_tokens": 40, "total_tokens": 160},
+        reference_answer="Paris",
+        metadata={"user_id": "u_1"},
+        auto_evaluate=True,
+        judge="heuristic",  # or "llm"; omit to use the server default
+    )
+except TraceLensError as exc:
+    print(f"Request failed ({exc.status_code}): {exc.detail}")
+else:
+    print(obs.evaluation_status)
+    for ev in obs.evaluations:
+        print(ev.metric, ev.score, ev.reason)
+```
+
+The returned `RAGObservationData` includes `evaluation_status` and `evaluations`
+(a list of `RAGEvaluationResultData`; empty unless `auto_evaluate=True`).
+
+A plain `list[str]` is also accepted for `contexts`.
+
 ## Requirements
 
 - Python 3.10+

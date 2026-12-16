@@ -5,7 +5,8 @@ Simulates a minimal RAG pipeline:
   1. Create a trace for the whole request.
   2. Create a "retrieval" span representing the vector search step.
   3. Create an "llm" span representing the generation step.
-  4. Attach an evaluation to the trace.
+  4. Record a RAG observation (question, answer, contexts) with auto_evaluate=True,
+     so the backend judge scores it and returns the evaluation metrics.
 
 Run:
     # Start the backend first:
@@ -28,13 +29,17 @@ def simulate_retrieval() -> list[str]:
     """Fake vector search — returns a list of chunk texts."""
     return [
         "RAG stands for Retrieval-Augmented Generation.",
-        "It combines a retriever with a language model.",
+        "It retrieves relevant source documents and uses them to ground a language model's answer.",
     ]
 
 
 def simulate_llm(question: str, chunks: list[str]) -> str:
-    """Fake LLM call — echoes question and chunk count."""
-    return f"Based on {len(chunks)} retrieved chunks, here is the answer to '{question}'."
+    """Fake LLM call — returns an answer grounded in the retrieved chunks."""
+    return (
+        "RAG stands for Retrieval-Augmented Generation. "
+        "It retrieves relevant source documents and uses them to ground "
+        "a language model's answer."
+    )
 
 
 def main() -> None:
@@ -76,18 +81,20 @@ def main() -> None:
         print(f"Created LLM span: {llm_span.span_id}")
         print(f"Answer: {answer}")
 
-        # --- Evaluation ---
-        evaluation = client.create_evaluation(
+        # --- RAG observation (auto-evaluated by the backend judge) ---
+        observation = client.create_rag_observation(
             trace_id=t.trace_id,
-            relevance_score=0.92,
-            faithfulness_score=0.88,
-            groundedness_score=0.95,
-            notes="Retrieval was accurate; answer stayed grounded in the source chunks.",
+            question=question,
+            answer=answer,
+            contexts=chunks,
+            model="gpt-4o-mini",
+            latency_ms=int((t3 - t2).total_seconds() * 1000),
+            auto_evaluate=True,
         )
-        print(f"Created evaluation: {evaluation.evaluation_id}")
-        print(f"  relevance={evaluation.relevance_score}  "
-              f"faithfulness={evaluation.faithfulness_score}  "
-              f"groundedness={evaluation.groundedness_score}")
+        print(f"Created RAG observation: {observation.rag_observation_id}")
+        print(f"Evaluation status: {observation.evaluation_status}")
+        for ev in observation.evaluations:
+            print(f"  {ev.metric}: score={ev.score}  status={ev.status}  reason={ev.reason}")
 
 
 if __name__ == "__main__":

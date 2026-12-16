@@ -19,9 +19,17 @@ Quickstart::
 """
 
 from tracelens.client import TraceLensClient, TraceLensError
-from tracelens.types import EvaluationData, SpanData, TraceData
+from tracelens.types import (
+    EvaluationData,
+    RAGEvaluationResultData,
+    RAGObservationData,
+    SpanData,
+    TraceData,
+)
 
 __all__ = [
+    "RAGObservationData",
+    "RAGEvaluationResultData",
     "TraceLensClient",
     "TraceLensError",
     "TraceData",
