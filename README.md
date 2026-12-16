@@ -2,7 +2,7 @@
 
 **Observability and automatic evaluation for RAG and AI agent pipelines.**
 
-TraceLens gives you a clear view into every AI request — what was retrieved, how long each step took, whether the answer was faithful to the source material, and why. Instrument your Python code with three lines, and the dashboard does the rest.
+TraceLens gives you a clear view into every AI request — what was retrieved, how long each step took, whether the answer was faithful to the source material, and why. Instrument your Python code with the SDK, and the dashboard does the rest.
 
 > RAG = Retrieval-Augmented Generation — a common pattern where an AI system fetches relevant documents before generating an answer. TraceLens is purpose-built to debug and evaluate these pipelines.
 
@@ -41,7 +41,7 @@ TraceLens gives you a clear view into every AI request — what was retrieved, h
 │  with trace("rag.pipeline", client=client) as t:               │
 │      client.create_span(trace_id=t.trace_id, kind="retrieval") │
 │      client.create_span(trace_id=t.trace_id, kind="llm")       │
-│      # POST /v1/traces/{id}/rag  ──────────────────────────►   │
+│      client.create_rag_observation(..., auto_evaluate=True)    │
 └──────────────────────────────────────────────┬──────────────────┘
                                                │ HTTP / REST
                            ┌───────────────────▼──────────────────┐
@@ -106,66 +106,83 @@ Install the SDK (local dev):
 cd sdk && pip install -e .
 ```
 
-### Instrument a RAG pipeline
+### Recommended flow: trace, spans, RAG observation, evaluation
+
+The complete flow, using only the SDK (the same script lives in `examples/rag_quickstart/trace_example.py`):
 
 ```python
+from datetime import datetime, timezone
+
 from tracelens import TraceLensClient
 from tracelens.trace import trace
 
+# 1. Create a client
 client = TraceLensClient(base_url="http://localhost:8000")
 
+question = "What is retrieval-augmented generation?"
+
+# 2. Open a trace (the context manager creates it on entry)
 with trace("rag.answer_question", client=client, metadata={"user_id": "u_1"}) as t:
-    # Record individual steps as spans
-    retrieval = client.create_span(
+
+    # 3a. Retrieval span
+    t0 = datetime.now(timezone.utc)
+    chunks = [
+        "RAG stands for Retrieval-Augmented Generation.",
+        "It fetches relevant documents before generating a response.",
+    ]  # ← your vector search goes here
+    client.create_span(
         trace_id=t.trace_id,
         name="retrieve_chunks",
         kind="retrieval",
-        metadata={"top_k": 5},
+        start_time=t0,
+        end_time=datetime.now(timezone.utc),
+        metadata={"top_k": 2},
     )
-    llm = client.create_span(
+
+    # 3b. LLM span
+    t1 = datetime.now(timezone.utc)
+    answer = "RAG combines a retriever with a language model to ground answers in source documents."
+    # ← your LLM call goes here
+    t2 = datetime.now(timezone.utc)
+    client.create_span(
         trace_id=t.trace_id,
         name="openai.chat",
         kind="llm",
+        start_time=t1,
+        end_time=t2,
         metadata={"model": "gpt-4o-mini"},
     )
+
+    # 4. Record the RAG observation and evaluate it synchronously
+    observation = client.create_rag_observation(
+        trace_id=t.trace_id,
+        question=question,
+        answer=answer,
+        contexts=chunks,              # plain strings or {"text": ..., "score": ...} dicts
+        model="gpt-4o-mini",
+        latency_ms=int((t2 - t1).total_seconds() * 1000),
+        auto_evaluate=True,           # run the judge now and return the results
+    )
+
+    # 5. Inspect the returned evaluation results
+    print(observation.evaluation_status)          # "complete"
+    for ev in observation.evaluations:
+        print(ev.metric, ev.score, ev.reason)
 ```
 
-### Auto-evaluate a RAG answer
+`create_rag_observation()` returns a `RAGObservationData`. With `auto_evaluate=True`, its `evaluations` list holds one `RAGEvaluationResultData` per metric (`metric`, `score`, `reason`, `evaluator`, `judge_version`, `status`, `metadata`, …). Without `auto_evaluate`, the observation is stored with `evaluation_status == "skipped"` and no scores. Pass `judge="heuristic"` or `judge="llm"` to override the server's default judge for one call.
 
-Send a question, the generated answer, and the retrieved contexts. TraceLens evaluates them and returns scores immediately.
+The default heuristic judge produces this for the example above:
 
-```python
-import requests
-
-requests.post(
-    f"http://localhost:8000/v1/traces/{t.trace_id}/rag",
-    json={
-        "question": "What is retrieval-augmented generation?",
-        "answer":   "RAG combines a retriever with a language model to ground answers in source documents.",
-        "contexts": [
-            {"text": "RAG stands for Retrieval-Augmented Generation.", "score": 0.97},
-            {"text": "It fetches relevant documents before generating a response.", "score": 0.91},
-        ],
-        "model":        "gpt-4o-mini",
-        "latency_ms":   312,
-        "auto_evaluate": True,   # run the judge synchronously and return scores
-    },
-)
+```
+complete
+context_relevance 1.0  The retrieved context shares many key terms with the question.
+faithfulness      0.22 The answer has little support from the retrieved context.
+answer_quality    0.37 The answer addresses the question but could be more complete.
+overall           0.54 Weighted average of context_relevance (1.00), faithfulness (0.22), and answer_quality (0.37).
 ```
 
-Response includes four metric scores under `evaluations[]`:
-
-```json
-{
-  "evaluation_status": "complete",
-  "evaluations": [
-    { "metric": "context_relevance", "score": 0.85, "reason": "The context shares many key terms with the question." },
-    { "metric": "faithfulness",      "score": 0.90, "reason": "The answer is well-supported by the retrieved context." },
-    { "metric": "answer_quality",    "score": 0.80, "reason": "The answer is clear and directly addresses the question." },
-    { "metric": "overall",           "score": 0.85, "reason": "Weighted average of the three metrics above." }
-  ]
-}
-```
+The answer is a reasonable paraphrase, yet faithfulness is low because most of its words don't literally appear in the two short chunks. That is the lexical nature of the heuristic judge (see [Limitations](#limitations)).
 
 ---
 
@@ -175,21 +192,44 @@ TraceLens ships two evaluation judges, selectable per-request or via environment
 
 | Judge | How it works | Cost | Requires |
 |---|---|---|---|
-| `heuristic` *(default)* | Word-overlap scoring (hyphen/punctuation-normalised, "RAG" ≡ "retrieval-augmented generation") — deterministic, instant, free | None | Nothing |
-| `llm` | OpenAI chat completion with structured JSON output | ~$0.001 per evaluation | `OPENAI_API_KEY` |
+| `heuristic` *(default)* | Lexical word-overlap scoring — deterministic, offline, free. Text is lowercased and punctuation/hyphenation-normalised (`multi-hop` = `multihop`), and `RAG` is treated as equivalent to `retrieval-augmented generation`. | None | Nothing |
+| `llm` *(optional)* | OpenAI chat completion with structured JSON output; judges meaning rather than word overlap, so it can give deeper semantic evaluation. | OpenAI API usage | `OPENAI_API_KEY` and the `openai` package |
 
-The LLM judge is wrapped in a `FallbackRAGJudge` — if the OpenAI call fails for any reason (timeout, quota, invalid JSON), it transparently falls back to the heuristic judge and annotates the result with `fallback_used: true`.
+**The heuristic judge is the default.** It needs no API key, makes no network calls, and returns identical scores for identical inputs.
+
+**The LLM judge falls back to the heuristic judge on failure.** It is wrapped in a `FallbackRAGJudge`: if the OpenAI call fails for any reason (missing API key, `openai` not installed, timeout, API error, invalid JSON), the heuristic judge runs instead and every result's `metadata` carries `fallback_used: true` plus a `fallback_reason`. Successful LLM runs carry `fallback_used: false`.
+
+> The backend Docker image installs the backend with `pip install -e .`, which does not include the optional `openai` package, so an `llm` request against the stock image falls back to the heuristic judge (`fallback_reason: openai_not_installed`). To enable the LLM judge when running the backend yourself, install the extra: `cd backend && pip install -e ".[llm]"`.
+
+### Metrics
+
+Every evaluated RAG observation yields four results, in this order:
+
+| Metric | What it measures | Heuristic judge computation |
+|---|---|---|
+| `context_relevance` | Do the retrieved contexts relate to the question? | Fraction of the question's meaningful words that appear in the contexts. |
+| `faithfulness` | Is the answer supported by the retrieved contexts? | Fraction of the answer's meaningful words that appear in the contexts. |
+| `answer_quality` | Is the answer substantive and on-topic? | 40% answer length (saturating at 15 meaningful words) + 60% fraction of the answer's words found in the question or contexts. |
+| `overall` | Single summary score | Weighted average: 0.35 × `context_relevance` + 0.35 × `faithfulness` + 0.30 × `answer_quality`. |
+
+Scores are in the range 0.0–1.0 (rounded to 2 decimals) and each comes with a human-readable `reason`. Stop-words are ignored by the heuristic judge. If no contexts are provided, `context_relevance` and `faithfulness` are 0.0.
+
+### Limitations
+
+- **Heuristic scoring is not semantic ground truth.** It measures word overlap, so a correct paraphrase can score low and a fluent answer that reuses context vocabulary can score high. Use it as a cheap, repeatable signal, not as proof of correctness.
+- **LLM judging adds cost and latency.** Each LLM evaluation is a synchronous OpenAI call made while your `create_rag_observation(..., auto_evaluate=True)` request waits (bounded by `TRACELENS_LLM_JUDGE_TIMEOUT_SECONDS`), and it bills against your OpenAI account.
+- **TraceLens observes applications; it does not orchestrate agents.** You run your own retrieval, LLM calls and tools; TraceLens records and scores what you send it.
 
 **Environment variables** (see `.env.example`):
 
 ```bash
 TRACELENS_EVAL_JUDGE=heuristic          # default judge: "heuristic" | "llm"
-OPENAI_API_KEY=sk-...                   # required only when judge="llm"
+OPENAI_API_KEY=sk-...                   # required only when judge="llm" (else falls back)
 TRACELENS_LLM_JUDGE_MODEL=gpt-4.1-mini # OpenAI model for the LLM judge
 TRACELENS_LLM_JUDGE_TIMEOUT_SECONDS=20 # timeout before heuristic fallback
 ```
 
-Override the judge for a single request with `"judge": "llm"` in the POST body.
+Override the judge for a single request with `judge="llm"` in `client.create_rag_observation(...)` (or `"judge": "llm"` in the POST body).
 
 ---
 
@@ -255,7 +295,7 @@ tracelens/
 │   │           ├── prompts.py  # versioned prompt templates
 │   │           ├── factory.py  # FallbackRAGJudge + build_judge()
 │   │           └── runner.py   # DB write path, evaluation lifecycle
-│   └── tests/                  # pytest, 99 tests
+│   └── tests/                  # pytest
 │
 ├── frontend/                   # Next.js dashboard
 │   ├── app/
@@ -275,7 +315,8 @@ tracelens/
 │   └── tracelens/
 │       ├── client.py           # TraceLensClient (HTTP wrapper)
 │       ├── trace.py            # trace() context manager
-│       └── types.py            # TraceData, SpanData, EvaluationData
+│       └── types.py            # TraceData, SpanData, EvaluationData,
+│                               #   RAGObservationData, RAGEvaluationResultData
 │
 ├── examples/
 │   └── rag_quickstart/
@@ -292,9 +333,11 @@ tracelens/
 
 ```bash
 cd backend
+pip install -e ".[dev]"
 pytest
-# 99 passed
 ```
+
+The tests require a running PostgreSQL instance (by default `postgresql+psycopg2://tracelens:tracelens@localhost:5432/tracelens`; override with `TEST_DATABASE_URL`).
 
 Tests cover RAG observation ingest, heuristic judge scoring, LLM judge with mocked OpenAI client, FallbackRAGJudge behavior, factory judge resolution, prompt generation, and route-level integration paths.
 
@@ -305,4 +348,4 @@ Tests cover RAG observation ingest, heuristic judge scoring, LLM judge with mock
 - **Async evaluation queue** — Celery/Redis background workers for high-throughput pipelines
 - **Dataset comparison** — diff evaluation scores across prompt versions or model upgrades
 - **Alerting** — webhook notifications when overall score drops below a configurable threshold
-- **SDK auto-ingest** — `client.rag_observe()` convenience method that wraps the POST + auto_evaluate call
+- **Async SDK and batching** — non-blocking client with background flush
