@@ -232,7 +232,9 @@ TraceLens ships two evaluation judges, selectable per-request or via environment
 
 **The LLM judge falls back to the heuristic judge on failure.** It is wrapped in a `FallbackRAGJudge`: if the OpenAI call fails for any reason (missing API key, `openai` not installed, timeout, API error, invalid JSON), the heuristic judge runs instead and every result's `metadata` carries `fallback_used: true` plus a `fallback_reason`. Successful LLM runs carry `fallback_used: false`.
 
-> The backend Docker image installs the backend with `pip install -e .`, which does not include the optional `openai` package, so an `llm` request against the stock image falls back to the heuristic judge (`fallback_reason: openai_not_installed`). To enable the LLM judge when running the backend yourself, install the extra: `cd backend && pip install -e ".[llm]"`.
+> **Docker:** the backend image installs the `llm` extra (`pip install -e ".[llm]"`), so the OpenAI library is already included. The LLM judge is still opt-in and still needs a key: set `OPENAI_API_KEY` in `.env`, then recreate the backend (`docker compose up -d --build --no-deps backend`). Without a key, an `llm` request falls back to the heuristic judge (`fallback_reason: missing_api_key`). `heuristic` remains the default unless you set `TRACELENS_EVAL_JUDGE=llm` or pass `judge="llm"` per request.
+>
+> Running the backend outside Docker? Install the extra yourself: `cd backend && pip install -e ".[llm]"`.
 
 ### Metrics
 
