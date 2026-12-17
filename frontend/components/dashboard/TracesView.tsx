@@ -12,7 +12,7 @@ import { TraceTable } from '@/components/traces/TraceTable'
  * top-line aggregates stay consistent.
  */
 export function TracesView() {
-  const { rows, aggregate, total, isPending, isError, error, isFetching, refetch, enriching } =
+  const { rows, aggregate, ragStats, total, isPending, isError, error, isFetching, refetch, enriching } =
     useTracesWithMetrics()
   const [query, setQuery] = useState('')
 
@@ -34,7 +34,12 @@ export function TracesView() {
 
   return (
     <div className="space-y-6">
-      <TraceOverviewCards aggregate={aggregate} loading={isPending} enriching={enriching} />
+      <TraceOverviewCards
+        aggregate={aggregate}
+        ragStats={ragStats}
+        loading={isPending}
+        enriching={enriching}
+      />
       <TraceTable
         rows={filteredRows}
         total={total}

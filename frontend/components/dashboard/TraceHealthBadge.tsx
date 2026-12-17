@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils'
-import { HEALTH_META, type TraceHealth } from '@/lib/metrics'
+import { HEALTH_META, HEALTH_SCOPE_NOTE, type TraceHealth } from '@/lib/metrics'
 
 interface TraceHealthBadgeProps {
   health: TraceHealth
@@ -11,9 +11,9 @@ interface TraceHealthBadgeProps {
 }
 
 /**
- * Status pill for a derived trace health label (healthy / needs review / slow /
- * low quality / no data). Colors come from the shared score & span-kind tokens.
- * The label is always a transparent function of the trace's own metrics.
+ * Status pill for a derived operational health label (healthy / needs review /
+ * slow / low quality / unrated). Colors come from the shared score & span-kind
+ * tokens. The label is always a transparent function of the trace's own metrics.
  */
 export function TraceHealthBadge({
   health,
@@ -26,7 +26,7 @@ export function TraceHealthBadge({
 
   return (
     <span
-      title={`${meta.description} Health uses manual evaluation scores and span timing, not automatic RAG scores.`}
+      title={`${meta.description} ${HEALTH_SCOPE_NOTE}`}
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full font-medium',
         size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',

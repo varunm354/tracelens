@@ -6,7 +6,8 @@
     "dev": "next dev --hostname 0.0.0.0",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "tsc -p tsconfig.test.json && node node_modules/.cache/unit-tests/lib/ragMetrics.test.js"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.1.0",

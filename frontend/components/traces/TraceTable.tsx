@@ -6,8 +6,9 @@ import { cn, formatRelativeTime, shortId, formatDuration } from '@/lib/utils'
 import type { EnrichedTrace } from '@/components/dashboard/useTracesWithMetrics'
 import { TraceHealthBadge } from '@/components/dashboard/TraceHealthBadge'
 import { ScoreBadge } from '@/components/dashboard/ScoreBadge'
+import { RagResultSummary } from '@/components/dashboard/RAGResultBadges'
 
-const COL_COUNT = 8
+const COL_COUNT = 9
 
 function Skeleton({ className }: { className?: string }) {
   return <div className={cn('inline-block animate-pulse rounded bg-muted align-middle', className)} />
@@ -23,6 +24,7 @@ function LoadingRows() {
           <td className="px-4 py-3.5"><Skeleton className="h-4 w-16" /></td>
           <td className="px-4 py-3.5"><Skeleton className="h-4 w-14" /></td>
           <td className="px-4 py-3.5"><Skeleton className="h-4 w-8" /></td>
+          <td className="px-4 py-3.5"><Skeleton className="h-5 w-24" /></td>
           <td className="px-4 py-3.5"><Skeleton className="h-5 w-10" /></td>
           <td className="px-4 py-3.5"><Skeleton className="h-5 w-12" /></td>
           <td className="px-4 py-3.5"><Skeleton className="h-4 w-16" /></td>
@@ -157,8 +159,13 @@ function TraceRow({ row, onClick }: { row: EnrichedTrace; onClick: () => void })
         )}
       </td>
 
-      {/* Score */}
+      {/* RAG result (latest observation) */}
       <td className="px-4 py-3 align-middle">
+        <RagResultSummary rag={row.rag} />
+      </td>
+
+      {/* Manual score (secondary) */}
+      <td className="px-4 py-3 align-middle opacity-70">
         {loading ? <Skeleton className="h-5 w-10" /> : <ScoreBadge value={metrics?.avgScore ?? null} />}
       </td>
 
@@ -190,7 +197,8 @@ interface TraceTableProps {
 /**
  * Presentational, information-dense trace table. Receives already-enriched +
  * filtered rows from `TracesView`. Each row surfaces derived operational
- * metrics (health, latency, span count, score) alongside the trace basics.
+ * metrics (health, latency, span count, latest RAG result, manual score)
+ * alongside the trace basics.
  */
 export function TraceTable({
   rows,
@@ -252,14 +260,23 @@ export function TraceTable({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/30">
-              <Th className="w-28">Status</Th>
+              <Th className="w-28">
+                <span title="Operational health from manual evaluation scores and span timing. Not based on automatic RAG results.">
+                  Health
+                </span>
+              </Th>
               <Th>Name</Th>
               <Th className="w-28">Created</Th>
               <Th className="w-24">Duration</Th>
               <Th className="w-16">Spans</Th>
-              <Th className="w-28">
+              <Th>
+                <span title="Latest RAG observation: overall score when evaluation completed, otherwise its status, plus the evaluator that produced it.">
+                  RAG result
+                </span>
+              </Th>
+              <Th className="w-24">
                 <span title="Average of manual evaluations only; automatic RAG scores are not included.">
-                  Manual score
+                  Manual
                 </span>
               </Th>
               <Th className="w-24">Metadata</Th>

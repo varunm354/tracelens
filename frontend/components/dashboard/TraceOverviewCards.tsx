@@ -1,12 +1,14 @@
 'use client'
 
-import { Layers, Timer, Gauge, GitBranch } from 'lucide-react'
+import { Layers, Timer, BrainCircuit, GitBranch } from 'lucide-react'
 import { MetricCard } from '@/components/dashboard/MetricCard'
 import { formatDuration } from '@/lib/utils'
-import { scoreColor, type AggregateMetrics } from '@/lib/metrics'
+import type { AggregateMetrics } from '@/lib/metrics'
+import type { RagPageStats } from '@/components/dashboard/useTracesWithMetrics'
 
 interface TraceOverviewCardsProps {
   aggregate: AggregateMetrics | null
+  ragStats: RagPageStats
   /** Trace list still loading. */
   loading: boolean
   /** Per-trace span/eval enrichment still resolving (derived stats firming up). */
@@ -15,22 +17,25 @@ interface TraceOverviewCardsProps {
 
 /**
  * Top-of-page summary band for /traces. Four derived metrics give an at-a-glance
- * sense of system health before the user scans the table:
+ * sense of the pipeline before the user scans the table:
  *   - Total traces      (from the list endpoint)
  *   - Average latency   (mean of per-trace span durations)
- *   - Average score     (mean evaluation score across traces)
+ *   - RAG evaluated     (traces on this page whose latest RAG observation is scored)
  *   - Spans / trace     (mean span count across enriched traces)
  *
- * Latency / score / sp-per-trace are derived client-side from the per-trace
- * spans & evaluations, so they "firm up" as enrichment resolves.
+ * Everything except the total is derived client-side from the per-trace
+ * requests, so it covers only the traces loaded on this page.
  */
-export function TraceOverviewCards({ aggregate, loading, enriching }: TraceOverviewCardsProps) {
+export function TraceOverviewCards({ aggregate, ragStats, loading, enriching }: TraceOverviewCardsProps) {
   const enriched = aggregate?.enrichedCount ?? 0
   const enrichedLabel = `across ${enriched} ${enriched === 1 ? 'trace' : 'traces'}`
   const pending = loading || (enriching && enriched === 0)
 
-  const avgScorePct =
-    aggregate?.avgScore != null ? Math.round(aggregate.avgScore * 100) : null
+  const ragSublabel =
+    ragStats.loaded === 0
+      ? 'no traces loaded'
+      : `scored · of ${ragStats.loaded} loaded on this page` +
+        (ragStats.unavailable > 0 ? ` · ${ragStats.unavailable} unavailable` : '')
 
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -57,15 +62,12 @@ export function TraceOverviewCards({ aggregate, loading, enriching }: TraceOverv
       />
 
       <MetricCard
-        label="Avg manual score"
-        icon={Gauge}
+        label="RAG evaluated"
+        icon={BrainCircuit}
         accent="kind-evaluation"
-        countTo={avgScorePct ?? undefined}
-        value={avgScorePct == null ? '—' : undefined}
-        suffix="%"
-        valueColor={aggregate?.avgScore != null ? scoreColor(aggregate.avgScore) : undefined}
-        loading={pending}
-        sublabel={aggregate?.avgScore != null ? enrichedLabel : 'no manual evaluations'}
+        value={ragStats.loaded === 0 ? '—' : `${ragStats.scored}/${ragStats.loaded}`}
+        loading={loading || ragStats.loading}
+        sublabel={ragSublabel}
       />
 
       <MetricCard

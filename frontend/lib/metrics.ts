@@ -82,31 +82,35 @@ export interface HealthMeta {
   description: string
 }
 
+/** Appended to every health tooltip: health never uses automatic RAG scores. */
+export const HEALTH_SCOPE_NOTE =
+  'Health uses manual evaluation scores and span timing only; automatic RAG results are shown separately.'
+
 export const HEALTH_META: Record<TraceHealth, HealthMeta> = {
   healthy: {
     label: 'Healthy',
     token: 'score-pass',
-    description: 'Average score ≥ 85% and latency within normal range.',
+    description: 'Manual evaluation average ≥ 85% and latency within normal range.',
   },
   review: {
     label: 'Needs review',
     token: 'score-warn',
-    description: 'Average score between 70–85%, or no evaluation recorded.',
+    description: 'Manual evaluation average between 70–85%.',
   },
   slow: {
     label: 'Slow',
     token: 'kind-tool',
-    description: 'Latency well above the median trace, despite a good score.',
+    description: 'Latency well above the median of traces loaded on this page.',
   },
   low: {
     label: 'Low quality',
     token: 'score-fail',
-    description: 'Average evaluation score below 70%.',
+    description: 'Manual evaluation average below 70%.',
   },
   unknown: {
-    label: 'No data',
+    label: 'Unrated',
     token: 'kind-function',
-    description: 'No timing or evaluation data available yet.',
+    description: 'Not enough evidence for a health label: no manual evaluation score and latency not flagged as slow.',
   },
 }
 
@@ -126,27 +130,27 @@ export function computeSlowThresholdMs(durations: Array<number | null>): number 
 }
 
 /**
- * Derive a transparent health label from a trace's metrics.
+ * Derive a transparent operational health label from manual evaluation scores
+ * and span timing. Automatic RAG scores are deliberately not used.
  *
  * Precedence (worst-first): low quality → needs review → slow → healthy.
- *   - low:     avgScore < 0.70
- *   - review:  avgScore in [0.70, 0.85) OR no evaluation recorded
- *   - slow:    avgScore ≥ 0.85 but latency beyond the slow threshold
- *   - healthy: avgScore ≥ 0.85 and latency within range
- *   - unknown: neither score nor timing available
+ *   - low:     manual avgScore < 0.70
+ *   - review:  manual avgScore in [0.70, 0.85)
+ *   - slow:    latency beyond the slow threshold
+ *   - healthy: manual avgScore ≥ 0.85 and latency within range
+ *   - unknown: no manual score and not slow (insufficient evidence)
  */
 export function deriveHealth(
   metrics: Pick<TraceMetrics, 'avgScore' | 'durationMs'>,
   slowThresholdMs: number | null,
 ): TraceHealth {
   const { avgScore, durationMs } = metrics
-  if (avgScore == null && durationMs == null) return 'unknown'
   if (avgScore != null && avgScore < 0.7) return 'low'
-  if (avgScore == null || avgScore < 0.85) return 'review'
+  if (avgScore != null && avgScore < 0.85) return 'review'
   if (slowThresholdMs != null && durationMs != null && durationMs > slowThresholdMs) {
     return 'slow'
   }
-  return 'healthy'
+  return avgScore != null ? 'healthy' : 'unknown'
 }
 
 // ---------------------------------------------------------------------------

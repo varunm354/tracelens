@@ -3,40 +3,31 @@
 import { BrainCircuit } from 'lucide-react'
 import { Panel } from '@/components/dashboard/Panel'
 import { RAGObservationCard } from '@/components/dashboard/RAGObservationCard'
-import { averageRagScore } from '@/lib/ragMetrics'
-import { scoreColor, scoreLevel } from '@/lib/metrics'
+import { sortObservationsNewestFirst } from '@/lib/ragMetrics'
 import type { RagObservation } from '@/lib/types'
 
 interface RAGEvaluationPanelProps {
   observations: RagObservation[]
 }
 
-function OverallBadge({ observations }: { observations: RagObservation[] }) {
-  const avg = averageRagScore(observations)
-  if (avg === null) return null
-  const level = scoreLevel(avg)
-
-  return (
-    <span
-      className="rounded-full px-2.5 py-1 text-xs font-semibold"
-      style={{
-        backgroundColor: `hsl(var(--score-${level}) / 0.15)`,
-        color: scoreColor(avg),
-      }}
-    >
-      avg {Math.round(avg * 100)}%
-    </span>
-  )
-}
-
+/**
+ * Every RAG observation on the trace, newest first. Scores are never averaged
+ * across observations; the newest one is marked as the source of the summary.
+ */
 export function RAGEvaluationPanel({ observations }: RAGEvaluationPanelProps) {
+  const sorted = sortObservationsNewestFirst(observations)
+
   return (
     <Panel
       title="RAG Evaluations"
       count={observations.length}
-      actions={<OverallBadge observations={observations} />}
+      actions={
+        observations.length > 1 ? (
+          <span className="text-[11px] text-muted-foreground">Newest first</span>
+        ) : undefined
+      }
     >
-      {observations.length === 0 ? (
+      {sorted.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-8 text-center">
           <BrainCircuit className="h-6 w-6 text-muted-foreground/50" />
           <p className="text-xs text-muted-foreground">
@@ -45,8 +36,12 @@ export function RAGEvaluationPanel({ observations }: RAGEvaluationPanelProps) {
         </div>
       ) : (
         <div className="space-y-3">
-          {observations.map((obs) => (
-            <RAGObservationCard key={obs.rag_observation_id} obs={obs} />
+          {sorted.map((obs, i) => (
+            <RAGObservationCard
+              key={obs.rag_observation_id}
+              obs={obs}
+              isLatest={i === 0}
+            />
           ))}
         </div>
       )}

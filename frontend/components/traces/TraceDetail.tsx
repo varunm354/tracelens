@@ -3,8 +3,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, Timer, GitBranch, ClipboardCheck, Gauge } from 'lucide-react'
 import { getTrace, getSpans, getEvaluations, getRagObservations } from '@/lib/api'
-import { cn, formatRelativeTime, formatDuration, computeSpanDurationMs } from '@/lib/utils'
+import { cn, formatRelativeTime, formatDuration, computeSpanDurationMs, shortId } from '@/lib/utils'
 import { averageEvaluationScore, scoreColor, deriveHealth } from '@/lib/metrics'
+import { ragLoadStateFromQuery, type RagLoadState } from '@/lib/ragMetrics'
+import { RagResultSummary } from '@/components/dashboard/RAGResultBadges'
 import { MetricCard } from '@/components/dashboard/MetricCard'
 import { TraceHealthBadge } from '@/components/dashboard/TraceHealthBadge'
 import { Panel } from '@/components/dashboard/Panel'
@@ -17,6 +19,32 @@ import { SpanWaterfall } from '@/components/traces/SpanWaterfall'
 
 function Skeleton({ className }: { className?: string }) {
   return <div className={cn('animate-pulse rounded bg-muted', className)} />
+}
+
+function LatestRagSummary({ rag }: { rag: RagLoadState }) {
+  const summary = rag.status === 'ready' ? rag.summary : null
+  const obs = summary?.observation ?? null
+
+  return (
+    <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-card px-4 py-3">
+      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Latest RAG evaluation
+      </span>
+      {summary?.state === 'none' ? (
+        <span className="text-xs text-muted-foreground">No RAG observations recorded for this trace.</span>
+      ) : (
+        <RagResultSummary rag={rag} size="md" />
+      )}
+      {obs && summary && (
+        <span className="text-[11px] text-muted-foreground" title={obs.created_at}>
+          from observation <span className="font-mono">{shortId(obs.rag_observation_id)}…</span>
+          {' · '}
+          {formatRelativeTime(obs.created_at)}
+          {summary.observationCount > 1 && ` · newest of ${summary.observationCount}`}
+        </span>
+      )}
+    </div>
+  )
 }
 
 function ErrorSection({ message }: { message: string }) {
@@ -53,6 +81,8 @@ export function TraceDetail({ traceId }: { traceId: string }) {
 
   const metaEntries = traceQ.data?.metadata ? Object.entries(traceQ.data.metadata) : []
   const avgScorePct = avgScore != null ? Math.round(avgScore * 100) : null
+
+  const ragState = ragLoadStateFromQuery(ragQ)
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -98,6 +128,8 @@ export function TraceDetail({ traceId }: { traceId: string }) {
           </>
         )}
       </div>
+
+      <LatestRagSummary rag={ragState} />
 
       {/* --- Metric cards -------------------------------------------------- */}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -188,11 +220,11 @@ export function TraceDetail({ traceId }: { traceId: string }) {
       </div>
 
       {/* --- RAG Evaluations ----------------------------------------------- */}
-      {(ragQ.isPending || ragQ.isError || (ragQ.data?.total ?? 0) > 0) && (
+      {(ragState.status !== 'ready' || ragState.summary.observationCount > 0) && (
         <div className="mt-6">
-          {ragQ.isError ? (
-            <ErrorSection message={`Failed to load RAG evaluations: ${(ragQ.error as Error).message}`} />
-          ) : ragQ.isPending ? (
+          {ragState.status === 'error' ? (
+            <ErrorSection message={`Failed to load RAG evaluations: ${ragState.message}`} />
+          ) : ragState.status === 'loading' ? (
             <Panel title="RAG Evaluations">
               <div className="space-y-3">
                 {Array.from({ length: 2 }).map((_, i) => (
