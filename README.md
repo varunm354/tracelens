@@ -263,6 +263,16 @@ On public deployments you should also **omit `OPENAI_API_KEY`** (leave it empty)
 
 Local development leaves `TRACELENS_DEMO_READ_ONLY=false` (default) so SDK ingestion works normally.
 
+**Seeding demo traces** — on a private writable instance *before* you turn on read-only mode:
+
+```bash
+# API must accept writes (TRACELENS_DEMO_READ_ONLY=false)
+cd sdk && pip install -e .
+python ../examples/demo_seed/seed_traces.py
+```
+
+The script creates three simulated RAG examples (grounded, unsupported answer, empty context) with `judge="heuristic"` only. It is idempotent: re-runs skip traces that already carry the stable `demo_seed_id` metadata. It never deletes traces and does not bypass read-only mode. Override the API with `TRACELENS_BASE_URL` and the dashboard link prefix with `TRACELENS_DASHBOARD_URL` (default `http://localhost:3000`).
+
 ### Limitations
 
 - **Heuristic scoring is not semantic ground truth.** It measures word overlap, so a correct paraphrase can score low and a fluent answer that reuses context vocabulary can score high. Use it as a cheap, repeatable signal, not as proof of correctness.
@@ -368,8 +378,10 @@ tracelens/
 │                               #   RAGObservationData, RAGEvaluationResultData
 │
 ├── examples/
-│   └── rag_quickstart/
-│       └── trace_example.py    # end-to-end demo script
+│   ├── rag_quickstart/
+│   │   └── trace_example.py    # end-to-end SDK quickstart
+│   └── demo_seed/
+│       └── seed_traces.py      # idempotent public-demo trace seeding
 │
 └── docs/
     ├── trace-detail.png        # dashboard screenshot — trace detail + RAG evals
